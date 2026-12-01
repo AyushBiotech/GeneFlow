@@ -1,83 +1,103 @@
+Markdown
+
 # GeneFlow
-A Python based bioinformatics tool for DNA sequence validation, composition analysis, ORF detection, transcription, and translation.
 
-## Overview
-GeneFlow is a beginner-developed Python tool designed to perform basic
-DNA sequence analysis and demonstrate fundamental concepts of molecular
-biology and programming.
+A command-line DNA analysis tool written in pure Python (no Biopython). It reads DNA from a FASTA or plain-text file, finds open reading frames (ORFs) on **both strands**, optionally filters out nested ORFs, and translates each ORF into a protein with an estimated molecular weight.
 
-The tool takes a DNA sequence as input and performs validation,
-composition analysis, ORF detection, transcription, and translation.
+I validated the ORF finder against NCBI ORFfinder: on the complete genome of Enterobacteria phage T7 (39,937 bp), every ORF matched exactly (see [Validation](#validation)).
 
 ## Features
-- DNA sequence validation
-- DNA sequence length calculation
-- A, T, G, and C base counting
-- GC% and AT% calculation
-- Open Reading Frame (ORF) detection and custom minimum ORF length selection
-- Transcription of DNA to mRNA
-- Translation of mRNA into an amino acid sequence
-- Saves the output in a file with timestamp
 
-## Technologies Used
-- Python 3
-- Python dictionaries
-- Loops and conditional statements
-- String manipulation
-- Basic bioinformatics concepts
+- Reads input from a file (`.txt`, `.fasta`, `.fa`) or from pasted text
+- Handles multi-record FASTA files and plain sequences without headers
+- Checks that each sequence contains only A, T, G and C
+- Reports sequence length, base counts, and AT / GC percentage
+- Finds ORFs (ATG start, TAA / TAG / TGA stop) on the forward and reverse strands
+- Option to include or exclude nested ORFs, using the same rule as NCBI ORFfinder (an ORF fully inside a longer ORF, on either strand, counts as nested)
+- Reports each ORF with strand, start, stop and length
+- Transcribes each ORF to mRNA, translates it (standard genetic code) and estimates the protein's molecular weight
+- Saves the full analysis to a timestamped text report
 
-## Input
-GeneFlow uses a DNA sequence provided through `input_dna.txt`.
+## Requirements
 
-The sequence should contain standard DNA bases: A, T, G, C
+- Python 3 (uses only the standard library: `os` and `datetime`)
 
-## How to Run
-1. Download or clone this repository.
-2. Place your DNA sequence in `input_dna.txt`.
-3. Run `GeneFlow.py` using Python 3.
-4. The program will display the sequence analysis results.
-5. The program will save the analysis output in analysis file with timestamp for future uses  
+## How to run
+
+```bash
+python geneflow.py
+```
+
+The program then asks you, in order:
+
+1. **Input method:** a file, or typed / pasted DNA
+2. **For a file:** your operating system, a folder path (relative to your home folder, or to `/storage/emulated/0` on Android), then a file from the list
+3. **Minimum ORF length** in nucleotides, not counting the stop codon (see [Validation](#validation))
+4. **Include nested ORFs?** `Yes` shows all ORFs, `No` removes nested ones
+
+The T7 phage genome used for validation (`Enterobacteria.fasta`, accession NC_001604.1) is included for trying it out.
 
 ## Example
-Input: ATGCATGCGTAA
 
-GeneFlow analyzes the sequence and reports information including
-sequence length and compositions, ORFs, mRNA sequences, and translated amino acid chains.
+Input: `ATGATGAAATAA`, minimum length 0
 
-Output :
+```text
+• This is ORF No. : 1
+• It is present on Forward(+) strand
+• This ORF Starts from : 1
+• This ORF Ends at : 12
+• Length of this ORF is : 12
+• The Transcribed mRNA sequence is : AUGAUGAAAUAA
+• The Translated Protein is : Met-Met-Lys
+• The number of amino acid present in the protein is : 3
+• The molecular weight of the protein is : [408.59 Da]
+```
 
- Entered sequence is a Valid DNA
- 
- The length of the sequence is : 12
- 
- The number of Adenine bases in the sequence is : 4
- 
- The number of Thymine bases in the sequence is : 3
+The second ATG sits in the same reading frame as the first, so it is not reported as a separate ORF.
 
- The number of Guanine bases in the sequence is : 3
- 
- The number of Cytosine bases in the sequence is : 2
+### Coordinates
 
- AT Percentage is :58.33%
+All positions are 1-based and refer to the **original** sequence. Reverse-strand ORFs are reported the way NCBI does it: start is the higher number and stop is the lower number (for example `49607` to `48873`).
 
- GC Percentage is :41.67%
- 
- The ORF sequence is : ATGCATGCGTAA
+## Validation
 
- ORF Starts from : 1
+I compared GeneFlow's output with NCBI ORFfinder on one sequence:
 
- ORF Ends at : 12
+- **Sequence:** Enterobacteria phage T7, complete genome (NC_001604.1), 39,937 bp
+- **Settings:** minimum ORF length 150, standard genetic code (1), ATG-only start codon, both strands
+- **Comparison:** start, stop and length of every ORF
 
- Length of the ORF is : 12
+| NCBI "Ignore nested ORFs" | NCBI ORFs | GeneFlow ORFs | Matched |
+|---|---:|---:|---|
+| Off (nested ORFs shown) | 115 (63 plus, 52 minus) | 115 | 115 of 115 |
+| On (nested ORFs ignored) | 61 | 61 | 61 of 61 |
 
- The Transcribed mRNA sequence is : AUGCAUGCGUAA
+Two details I found while comparing:
 
-The Translated Amino acid chain is : Met-His-Ala
+- **Nested ORFs can sit on the opposite strand.** Many of the ORFs removed by "ignore nested" are fully contained in an ORF on the other strand, so the filter has to compare ORFs across both strands.
+- **The minimum length does not count the stop codon.** At a minimum of 150, NCBI's shortest ORF was 153 nt including its stop codon, so GeneFlow measures the minimum without the stop codon too. Reported lengths still include the stop codon, as they do in NCBI's table.
 
-## Project Status
-GeneFlow is an ongoing learning project. Future improvements may
-include FASTA file support, additional sequence analysis features,
-and improved input handling.
+**Scope of this claim:** it covers two sequences(I only gave one in the repo) and the settings above. I have not yet compared other sequences or other NCBI settings.
+
+## Known limitations
+
+- ORFs that run off the end of the sequence without a stop codon (partial ORFs, which NCBI can report) are not reported
+- Only A, T, G and C are accepted. A record containing any other character (including `N`) is skipped entirely
+- Only the standard genetic code and the ATG start codon are supported
+- Two FASTA records with the same header overwrite each other
+- Pasted input is read as a single line. Use file input for multi-line sequences
+- The molecular weight is estimated from average amino acid residue masses plus one water molecule
+
+## Possible future work
+
+- Automated tests and a split into modules
+- Compare more sequences and NCBI settings (other genetic codes, alternative start codons, partial ORFs)
+- CSV / FASTA export and a command-line interface
+
+## Notes
+
+Built as a learning project. I used AI assistance for code review and debugging, and I wrote and tested the code myself.
+
 
 ## Author
 AyushBiotech
